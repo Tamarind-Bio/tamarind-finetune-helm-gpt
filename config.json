@@ -1,0 +1,122 @@
+{
+  "displayName": "HELM-GPT Reward-Guided Finetuning",
+  "description": "Finetune HELM-GPT, a GPT over HELM monomers that generates cyclic peptides, by reinforcement learning against a reward (permeability, KRAS binding, QED, LogP, MW, TPSA, synthetic accessibility, a weighted mix, or your own Python score). There is no held-out data: runs are ranked on the training reward. The trained agent samples new peptides.",
+  "gpuType": "L40S",
+  "memory": "24Gi",
+  "cpu": 4,
+  "inputs": [
+    {
+      "name": "rewardTask",
+      "type": "dropdown",
+      "required": true,
+      "default": "permeability",
+      "options": [
+        "permeability",
+        "kras_kd",
+        "qed",
+        "logp",
+        "mw",
+        "tpsa",
+        "sa_score",
+        "multi_objective",
+        "custom"
+      ],
+      "displayName": "Reward Objective",
+      "descr": "What the reinforcement-learning loop biases generation toward: permeability (CycPeptMPDB regressor), kras_kd (KRAS Kd regressor), qed, sa_score, logp / mw / tpsa (reward peaks inside the target range), multi_objective (weighted mix) or custom (your own score)."
+    },
+    {
+      "name": "targetMin",
+      "type": "number",
+      "required": false,
+      "displayName": "Target minimum",
+      "descr": "logp, mw and tpsa only: lower bound of the desirable range. Left empty it is 2 (logp), 500 (mw) or 70 (tpsa)."
+    },
+    {
+      "name": "targetMax",
+      "type": "number",
+      "required": false,
+      "displayName": "Target maximum",
+      "descr": "logp, mw and tpsa only: upper bound of the desirable range. Left empty it is 5 (logp), 1200 (mw) or 140 (tpsa)."
+    },
+    {
+      "name": "wPermeability",
+      "type": "number",
+      "default": 1,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: Permeability",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wKrasKd",
+      "type": "number",
+      "default": 0,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: KRAS Kd",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wQed",
+      "type": "number",
+      "default": 1,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: QED (drug-likeness)",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wLogp",
+      "type": "number",
+      "default": 0,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: LogP (in target range 2-5)",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wMw",
+      "type": "number",
+      "default": 0,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: MW (in target range 500-1200)",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wTpsa",
+      "type": "number",
+      "default": 0,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: TPSA (in target range 70-140)",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "wSaScore",
+      "type": "number",
+      "default": 0,
+      "lowerBound": 0,
+      "upperBound": 1,
+      "required": false,
+      "displayName": "Weight: SA Score",
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+    },
+    {
+      "name": "customRewardScript",
+      "type": "file",
+      "extension": [
+        "py"
+      ],
+      "required": false,
+      "displayName": "Custom reward script (.py)",
+      "descr": "custom only: a Python module exposing score(helm_strings: list[str]) -> list[float]. It runs inside the training job, with the job's AWS credentials removed from its environment."
+    }
+  ]
+}

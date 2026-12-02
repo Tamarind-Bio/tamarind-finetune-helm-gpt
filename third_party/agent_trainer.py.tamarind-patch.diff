@@ -1,0 +1,30 @@
+--- a/agent/agent_trainer.py
++++ b/agent/agent_trainer.py
+@@ -1,3 +1,5 @@
++# Vendored from tamarind-tools-helm-gpt @ b6bf37ad3a (MIT; charlesxu90/helm-gpt a145be297a plus Tamarind additions): agent/agent_trainer.py
++# TAMARIND PATCH: four marked sites call helm_tracking.HOOKS (report only); third_party/agent_trainer.py.tamarind-patch.diff is the full diff.
+ import os
+ from loguru import logger
+ import numpy as np
+@@ -11,6 +13,7 @@
+ from model.model import save_gpt_model
+ from prior.trainer import TrainerConfig
+ from agent.scoring_functions import ScoringFunctions
++from helm_tracking import HOOKS as _TM  # TAMARIND PATCH: tracking hooks, no-ops unless installed
+ import random
+ 
+ def biased_bce_with_logits(reg1, reg2, y, bias=1.0):
+@@ -238,10 +241,13 @@
+             score = scores.mean()
+             logger.info(f"Step {step}, Avg score: {score:6.2f}, {print_goals}")
+             self.writer.add_scalar('Avg score', score, step + 1)
++            _TM.on_step(step, score, goals, self.score_fns, loss, len(scores))  # TAMARIND PATCH: report the step (training untouched)
+ 
+             self.save_step(step, scores_df, agent_likelihoods, prior_likelihoods, augmented_likelihoods)
+ 
+             if step % self.save_per_n_steps == 0 and step != 0:  # save model every save_per_n_steps steps
+                 save_gpt_model(self.agent_model, self.save_dir, f'Agent_{step}_{score:.3f}')
++                _TM.on_checkpoint(step, self.save_dir, f'Agent_{step}_{score:.3f}')  # TAMARIND PATCH
+ 
+         save_gpt_model(self.agent_model, self.save_dir, f'Agent_final_{score:.3f}')
++        _TM.on_checkpoint(step, self.save_dir, f'Agent_final_{score:.3f}')  # TAMARIND PATCH: the last step, the built-in's registered model
