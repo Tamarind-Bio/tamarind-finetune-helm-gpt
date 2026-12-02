@@ -16,7 +16,9 @@ from conftest import ROOT
 import train as train_module
 
 CHECKER = ROOT / "dev" / "check_conformance.py"
-FAST = {"n_steps": 6, "batch_size": 8, "max_len": 24, "save_per_n_steps": 2}  # checkpoints at steps 2 and 4, then the final one at 5
+# checkpoints at trainer steps 2 and 4, then the final one at 5. max_len 140 is the default: with short maxLen every sample is cut off,
+# no peptide is valid and every step scores the same constant, which would make the trailing-mean tests vacuous.
+FAST = {"n_steps": 6, "batch_size": 8, "max_len": 140, "save_per_n_steps": 2}
 
 
 def _checker():
@@ -36,10 +38,15 @@ def _registered_dir(run_dir: Path) -> Path:
     return Path(chosen[0])
 
 
-@pytest.fixture
-def trained(run_dir):
-    train_module.run_job(train_module.JobConfig(reward_task="qed", device="cpu", **FAST))
-    return run_dir
+@pytest.fixture(scope="module")
+def trained(tmp_path_factory, helm_home):
+    """One 6-step qed run (about a minute on a CPU) shared by the tests that read its output."""
+    from conftest import configure_platform
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        directory = configure_platform(monkeypatch, tmp_path_factory.mktemp("trained") / "run", helm_home)
+        train_module.run_job(train_module.JobConfig(reward_task="qed", device="cpu", **FAST))
+        yield directory
 
 
 def test_training_reports_what_the_platform_reads(trained):
@@ -57,6 +64,7 @@ def test_training_reports_what_the_platform_reads(trained):
         assert all(name in m for m in metrics), name
     # train/avg_score is the trailing mean (window 10) of the per-step mean reward the trainer prints as "Avg score"
     steps = [m["train/avg_score_step"] for m in metrics]
+    assert len({round(v, 9) for v in steps}) > 1, "the per-step reward never changed: the smoothing check below would prove nothing"
     for i, m in enumerate(metrics):
         assert m["train/avg_score"] == pytest.approx(sum(steps[max(0, i - 9): i + 1]) / len(steps[max(0, i - 9): i + 1]), abs=1e-6)
 
@@ -146,13 +154,16 @@ def test_each_reward_runs_against_the_baked_data(run_dir, task, extra, check):
 
 def test_custom_reward_script_runs_with_aws_credentials_removed(run_dir, tmp_path, monkeypatch):
     script = tmp_path / "reward.py"
+    seen = tmp_path / "seen_credentials.txt"
+    # the scorer swallows exceptions from a user script, so the script reports what it saw in a file
     script.write_text(
         "import os\n"
         "def score(helm_strings):\n"
-        "    assert 'AWS_ACCESS_KEY_ID' not in os.environ, 'the reward script must not see the job credentials'\n"
+        f"    open({str(seen)!r}, 'a').write(str('AWS_ACCESS_KEY_ID' in os.environ) + chr(10))\n"
         "    return [1.0 / (1 + len(s)) for s in helm_strings]\n"
     )
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAFAKEFAKEFAKEFAKE")
     train_module.run_job(train_module.JobConfig(reward_task="custom", custom_script=str(script), device="cpu", n_steps=3, batch_size=6, max_len=24))
     metrics = [m for m in _jsonl(run_dir / "metrics.jsonl") if "step" in m]
     assert len(metrics) == 3 and all("train/raw_custom" in m for m in metrics)
+    assert seen.read_text().split() == ["False"] * 3  # called once per step, never with the job's AWS credentials in its environment

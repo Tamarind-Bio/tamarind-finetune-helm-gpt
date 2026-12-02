@@ -16,11 +16,13 @@ def _cfg(**kw):
     return train_module.JobConfig(**kw)
 
 
-def test_descriptor_rewards_take_the_form_defaults_when_the_range_is_empty():
-    assert train_module.reward_arguments(_cfg(reward_task="logp"))["target_min"] == 2.0
-    assert train_module.reward_arguments(_cfg(reward_task="mw"))["target_max"] == 1200.0
-    got = train_module.reward_arguments(_cfg(reward_task="tpsa", target_min=60.0))
-    assert (got["target_min"], got["target_max"]) == (60.0, 140.0)
+@pytest.mark.parametrize("task,expected", [("logp", (2.0, 5.0)), ("mw", (500.0, 1200.0)), ("tpsa", (70.0, 140.0))])
+def test_descriptor_rewards_take_the_form_defaults_when_the_range_is_empty(task, expected):
+    got = train_module.reward_arguments(_cfg(reward_task=task))
+    assert (got["target_min"], got["target_max"]) == expected
+    # a value the user set wins, the other end keeps its default
+    got = train_module.reward_arguments(_cfg(reward_task=task, target_min=expected[0] - 1))
+    assert (got["target_min"], got["target_max"]) == (expected[0] - 1, expected[1])
 
 
 def test_single_preset_rewards_pass_no_extra_flags():

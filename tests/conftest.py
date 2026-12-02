@@ -43,16 +43,14 @@ def helm_home() -> Path:
     return home
 
 
-@pytest.fixture
-def run_dir(tmp_path, monkeypatch, helm_home):
-    """A fresh platform-style run directory; the SDK writes metrics.jsonl and checkpoints.jsonl here."""
+def configure_platform(monkeypatch, directory: Path, home: Path) -> Path:
+    """Make this process look like a platform training run writing into `directory`."""
     import torch
 
     import helm_env
 
-    directory = tmp_path / "run"
-    directory.mkdir()
-    monkeypatch.setattr(helm_env, "HELM_GPT_HOME", helm_home)
+    directory.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(helm_env, "HELM_GPT_HOME", home)
     # Stand-in: the baked prior was saved from CUDA tensors and upstream's train_agent loads it with a map_location that returns None
     # (load_gpt_model(..., copy_to_cpu=False): "keep the saved device"), which only works where a GPU exists. On a CPU-only machine
     # fall back to the CPU storage whenever that map_location declines to place one.
@@ -79,3 +77,9 @@ def run_dir(tmp_path, monkeypatch, helm_home):
     monkeypatch.setattr(runtime, "_managed", [])
     monkeypatch.setattr(runtime, "_next_index", 0)
     return directory
+
+
+@pytest.fixture
+def run_dir(tmp_path, monkeypatch, helm_home):
+    """A fresh platform-style run directory; the SDK writes metrics.jsonl and checkpoints.jsonl here."""
+    return configure_platform(monkeypatch, tmp_path / "run", helm_home)
