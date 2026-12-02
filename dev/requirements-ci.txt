@@ -4,7 +4,9 @@ numpy==1.26.4
 pandas==2.0.3
 scikit-learn==1.2.2
 rdkit==2022.9.5
-xgboost==2.1.4
+# the Linux xgboost wheel bundles NCCL (213 MB); the CPU-only build is the same `xgboost` module at 4.5 MB (no wheel for macOS)
+xgboost-cpu==2.1.4; sys_platform == "linux"
+xgboost==2.1.4; sys_platform != "linux"
 joblib
 tqdm
 tensorboard==2.17.1
