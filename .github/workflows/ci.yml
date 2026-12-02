@@ -7,6 +7,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -19,4 +20,4 @@ jobs:
           uv venv --python 3.10 .venv
           uv pip install --python .venv/bin/python --extra-index-url https://download.pytorch.org/whl/cpu \
             --index-strategy unsafe-best-match -r dev/requirements-ci.txt
-          .venv/bin/python -m pytest tests -q
+          .venv/bin/python -m pytest tests -v --durations=10
