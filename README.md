@@ -84,6 +84,7 @@ Only what the platform forces or tracking needs:
 - `sigma` is an integer in the trainer (`train_agent.py` upstream) but the built-in form allowed a fraction, which failed at argument parsing; it is an int here.
 - `kras_ic50` exists in the trainer but is dead: the built-in form does not offer it and its data files are not in the upstream repository.
 - The KRAS scorer raises when a batch contains no valid peptide (`np.concatenate` of an empty list in `agent/scoring/kras.py`'s fingerprint helper); the smoke tests hit it with `maxLen` 24 to 60 (most samples never reach an end token) and not at the default 140.
+- The trainer keeps the autograd graph of the whole sampling loop (each step re-runs the growing prefix), so memory grows with `batchSize` and about the cube of `maxLen`: on a CPU, batch 8 at maxLen 140 peaks at 6 GB of RAM. The defaults (64 x 140) are the built-in's on an L40S; their GPU memory was not measured here.
 - Every step rebuilds each reward object, so the permeability and KRAS regressors are unpickled again at each step (slow, as upstream).
 - `custom` runs user code in the training container; the built-in stripped AWS environment variables only (not the instance metadata
   endpoint), and so does this port.

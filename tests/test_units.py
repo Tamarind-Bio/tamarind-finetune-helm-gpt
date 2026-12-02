@@ -94,3 +94,20 @@ def test_hooks_do_nothing_until_a_tracker_is_installed():
     boom = type("Boom", (), {"on_step": lambda self, *a: (_ for _ in ()).throw(RuntimeError("x"))})()
     hooks.install(boom)
     hooks.on_step(0, 1.0, [1.0], ["qed"], 0.5, 8)  # a failing tracker never ends a training run
+
+
+def test_the_objective_is_the_trailing_mean_of_the_last_ten_step_rewards(monkeypatch):
+    """train/avg_score smooths the per-step mean reward over a window of 10; rewards here vary, so a raw value would not pass."""
+    import tm_track  # noqa: PLC0415
+
+    logged = []
+    monkeypatch.setattr(tm_track, "log", lambda metrics, step=None, prefix="": logged.append((step, dict(metrics))))
+    tracker = helm_tracking.Tracker(sidecar={})
+    rewards = [0.1, 0.9, 0.2, 0.8, 0.3, 0.7, 0.4, 0.6, 0.5, 0.0, 1.0, 0.25]
+    for step, reward in enumerate(rewards):
+        tracker.on_step(step, reward, [reward], ["qed"], 0.5, 8)
+    for (shown, metrics), i in zip(logged, range(len(rewards))):
+        window = rewards[max(0, i - 9): i + 1]
+        assert shown == i + 1
+        assert metrics["train/avg_score"] == pytest.approx(sum(window) / len(window))
+        assert metrics["train/avg_score_step"] == rewards[i] and metrics["train/raw_qed"] == rewards[i]

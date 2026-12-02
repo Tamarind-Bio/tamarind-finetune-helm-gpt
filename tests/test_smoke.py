@@ -16,9 +16,10 @@ from conftest import ROOT
 import train as train_module
 
 CHECKER = ROOT / "dev" / "check_conformance.py"
-# checkpoints at trainer steps 2 and 4, then the final one at 5. max_len 140 is the default: with short maxLen every sample is cut off,
-# no peptide is valid and every step scores the same constant, which would make the trailing-mean tests vacuous.
-FAST = {"n_steps": 6, "batch_size": 8, "max_len": 140, "save_per_n_steps": 2}
+# checkpoints at trainer steps 2 and 4, then the final one at 5. Small on purpose: the trainer keeps the autograd graph of the whole
+# sampling loop (every step re-runs the prefix), so memory grows with batch size and about the cube of maxLen: batch 8 at maxLen 140 peaks
+# at 6 GB RSS on a CPU, more than a GitHub runner has.
+FAST = {"n_steps": 6, "batch_size": 4, "max_len": 40, "save_per_n_steps": 2}
 
 
 def _checker():
@@ -63,8 +64,8 @@ def test_training_reports_what_the_platform_reads(trained):
     for name in ("train/avg_score", "train/avg_score_step", "train/raw_qed", "train/loss", "train/unique"):
         assert all(name in m for m in metrics), name
     # train/avg_score is the trailing mean (window 10) of the per-step mean reward the trainer prints as "Avg score"
+    # (test_units.py checks the window itself on rewards that vary; at this size every step can score the same constant)
     steps = [m["train/avg_score_step"] for m in metrics]
-    assert len({round(v, 9) for v in steps}) > 1, "the per-step reward never changed: the smoothing check below would prove nothing"
     for i, m in enumerate(metrics):
         assert m["train/avg_score"] == pytest.approx(sum(steps[max(0, i - 9): i + 1]) / len(steps[max(0, i - 9): i + 1]), abs=1e-6)
 
@@ -122,7 +123,7 @@ def test_the_hook_failing_to_checkpoint_falls_back_to_the_artifact_directory(run
         raise RuntimeError("disk full")
 
     monkeypatch.setattr(tm_track, "save_checkpoint", broken)
-    train_module.run_job(train_module.JobConfig(reward_task="qed", device="cpu", n_steps=3, batch_size=8, max_len=24))
+    train_module.run_job(train_module.JobConfig(reward_task="qed", device="cpu", n_steps=3, batch_size=4, max_len=24))
     artifact = run_dir / "model"
     assert {p.name for p in artifact.iterdir()} == {"checkpoint_best.pt", "checkpoint_best.json", "tamarind_sidecar.json"}
     out = subprocess.run(
@@ -137,16 +138,14 @@ def test_the_hook_failing_to_checkpoint_falls_back_to_the_artifact_directory(run
     "task,extra,check",
     [
         ("permeability", {}, "train/raw_permeability"),
-        # a batch with no valid peptide crashes the KRAS scorer (upstream defect, README): sample at the default length, and enough of them
-        ("kras_kd", {"batch_size": 16, "max_len": 140}, "train/raw_kras_kd"),
         ("logp", {"target_min": 1.0, "target_max": 3.0}, "train/raw_logp"),
         ("multi_objective", {"weights": {"wPermeability": 1.0, "wQed": 0.5}}, "train/raw_qed"),
     ],
 )
 def test_each_reward_runs_against_the_baked_data(run_dir, task, extra, check):
-    """permeability and kras_kd unpickle the real regressors (rdkit 2022.9.5, scikit-learn 1.2.2, xgboost); multi_objective builds its
-    function and weight lists the way run-helm-gpt-finetune.sh does."""
-    settings = {"n_steps": 3, "batch_size": 6, "max_len": 24, **extra}
+    """permeability unpickles the real random forest; multi_objective builds its function and weight lists the way
+    run-helm-gpt-finetune.sh does."""
+    settings = {"n_steps": 3, "batch_size": 4, "max_len": 24, **extra}
     train_module.run_job(train_module.JobConfig(reward_task=task, device="cpu", **settings))
     metrics = [m for m in _jsonl(run_dir / "metrics.jsonl") if "step" in m]
     assert len(metrics) == 3 and all(check in m for m in metrics)
@@ -163,7 +162,34 @@ def test_custom_reward_script_runs_with_aws_credentials_removed(run_dir, tmp_pat
         "    return [1.0 / (1 + len(s)) for s in helm_strings]\n"
     )
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAFAKEFAKEFAKEFAKE")
-    train_module.run_job(train_module.JobConfig(reward_task="custom", custom_script=str(script), device="cpu", n_steps=3, batch_size=6, max_len=24))
+    train_module.run_job(train_module.JobConfig(reward_task="custom", custom_script=str(script), device="cpu", n_steps=3, batch_size=4, max_len=24))
     metrics = [m for m in _jsonl(run_dir / "metrics.jsonl") if "step" in m]
     assert len(metrics) == 3 and all("train/raw_custom" in m for m in metrics)
     assert seen.read_text().split() == ["False"] * 3  # called once per step, never with the job's AWS credentials in its environment
+
+
+HELMS = [
+    "PEPTIDE1{[ac].C.P.L.Y.I.S.Y.D.P.V.C.[-NH2]}$PEPTIDE1,PEPTIDE1,2:R3-12:R3$$$",
+    "PEPTIDE1{[ac].R.R.C.P.L.Y.I.S.Y.D.P.V.C.R.R.[-NH2]}$PEPTIDE1,PEPTIDE1,4:R3-14:R3$$$",
+]
+
+
+# the raw score each scorer gives a peptide that does not convert to a molecule
+INVALID_RAW = {"permeability.Permeability": -10.0, "kras.KRASInhibition": 5.0}
+
+
+@pytest.mark.parametrize("scorer", sorted(INVALID_RAW))
+def test_the_baked_regressors_score_real_peptides(helm_home, scorer):
+    """The real pickled random forest (scikit-learn 1.2.2, rdkit 2022.9.5 descriptors) and XGBoost model, on peptides that convert to valid
+    molecules. (A whole training run cannot cover kras_kd on a tiny CPU batch: a batch with no valid peptide crashes that scorer.)"""
+    import importlib  # noqa: PLC0415
+
+    import helm_env  # noqa: PLC0415
+
+    module_name, class_name = scorer.split(".")
+    with helm_env.in_helm_home(helm_home):
+        module = importlib.import_module(f"agent.scoring.{module_name}")
+        transformed, raw = getattr(module, class_name)()(HELMS + ["PEPTIDE1{NOT_A_MONOMER}$$$$"])
+    assert len(raw) == 3 and all(0 <= t <= 1 for t in transformed)
+    assert all(abs(r - INVALID_RAW[scorer]) > 1e-6 for r in raw[:2]), raw  # real peptides get a real score
+    assert raw[2] == INVALID_RAW[scorer]  # the one that is not a molecule gets the sentinel
