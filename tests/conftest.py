@@ -4,7 +4,7 @@ device and size: a handful of RL steps with a small batch on CPU instead of 500 
 
 The 5 data files (about 48 MB: prior weights, the two regressors, the monomer library) are downloaded from the public upstream at the
 pinned commit with dev/bake_data.py, exactly as the Docker build does, into a cache next to the tests (set HELM_GPT_HOME to reuse
-a directory that already holds them). Nothing here is committed.
+a directory that already holds them). Nothing here is committed. One stand-in: torch.load defaults to the CPU (see run_dir).
 """
 
 from __future__ import annotations
@@ -46,11 +46,30 @@ def helm_home() -> Path:
 @pytest.fixture
 def run_dir(tmp_path, monkeypatch, helm_home):
     """A fresh platform-style run directory; the SDK writes metrics.jsonl and checkpoints.jsonl here."""
+    import torch
+
     import helm_env
 
     directory = tmp_path / "run"
     directory.mkdir()
     monkeypatch.setattr(helm_env, "HELM_GPT_HOME", helm_home)
+    # Stand-in: the baked prior was saved from CUDA tensors and upstream's train_agent loads it with a map_location that returns None
+    # (load_gpt_model(..., copy_to_cpu=False): "keep the saved device"), which only works where a GPU exists. On a CPU-only machine
+    # fall back to the CPU storage whenever that map_location declines to place one.
+    original_load = torch.load
+
+    def cpu_load(f, map_location=None, *args, **kwargs):
+        if map_location is None:
+            map_location = "cpu"
+        elif callable(map_location):
+            placer = map_location
+
+            def map_location(storage, location):
+                placed = placer(storage, location)
+                return storage if placed is None else placed
+        return original_load(f, map_location, *args, **kwargs)
+
+    monkeypatch.setattr(torch, "load", cpu_load)
     monkeypatch.setenv("TAMARIND_RUN_DIR", str(directory))
     monkeypatch.setenv("TAMARIND_METRICS_FILE", str(directory / "metrics.jsonl"))
     monkeypatch.delenv("TAMARIND_HYPERPARAMETERS", raising=False)

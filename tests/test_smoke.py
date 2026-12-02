@@ -102,8 +102,9 @@ def test_predictor_serves_the_registered_agent(trained, tmp_path):
     registered = torch.load(directory / "checkpoint_best.pt", map_location="cpu")
     loaded = model.model.state_dict()
     assert all(torch.equal(loaded[k].cpu(), registered[k]) for k in registered)
-    # the smiles column is the cyclic-peptide SMILES of the HELM string, "" when conversion fails
-    assert predictor.to_smiles("PEPTIDE1{NOT_A_MONOMER}$$$$") == ""
+    # the smiles column is the cyclic-peptide SMILES of the HELM string; a failed conversion is an empty cell, not a missing row
+    assert predictor.to_smiles("PEPTIDE1{L.L.L.[dL].P.Y}$PEPTIDE1,PEPTIDE1,1:R1-6:R2$$$")  # a real conversion through rdkit and the monomer library
+    assert not predictor.to_smiles("PEPTIDE1{NOT_A_MONOMER}$$$$")
 
 
 def test_the_hook_failing_to_checkpoint_falls_back_to_the_artifact_directory(run_dir, monkeypatch):
@@ -128,7 +129,8 @@ def test_the_hook_failing_to_checkpoint_falls_back_to_the_artifact_directory(run
     "task,extra,check",
     [
         ("permeability", {}, "train/raw_permeability"),
-        ("kras_kd", {}, "train/raw_kras_kd"),
+        # a batch with no valid peptide crashes the KRAS scorer (upstream defect, README): sample at the default length, and enough of them
+        ("kras_kd", {"batch_size": 16, "max_len": 140}, "train/raw_kras_kd"),
         ("logp", {"target_min": 1.0, "target_max": 3.0}, "train/raw_logp"),
         ("multi_objective", {"weights": {"wPermeability": 1.0, "wQed": 0.5}}, "train/raw_qed"),
     ],
@@ -136,7 +138,8 @@ def test_the_hook_failing_to_checkpoint_falls_back_to_the_artifact_directory(run
 def test_each_reward_runs_against_the_baked_data(run_dir, task, extra, check):
     """permeability and kras_kd unpickle the real regressors (rdkit 2022.9.5, scikit-learn 1.2.2, xgboost); multi_objective builds its
     function and weight lists the way run-helm-gpt-finetune.sh does."""
-    train_module.run_job(train_module.JobConfig(reward_task=task, device="cpu", n_steps=3, batch_size=6, max_len=24, **extra))
+    settings = {"n_steps": 3, "batch_size": 6, "max_len": 24, **extra}
+    train_module.run_job(train_module.JobConfig(reward_task=task, device="cpu", **settings))
     metrics = [m for m in _jsonl(run_dir / "metrics.jsonl") if "step" in m]
     assert len(metrics) == 3 and all(check in m for m in metrics)
 
