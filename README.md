@@ -28,7 +28,7 @@ Hyperparameters (same names, defaults and bounds as the built-in `helm-gpt-finet
 |---|---|---|---|
 | `nSteps` | int, 50 to 3000 | 500 | REINFORCE iterations |
 | `sigma` | int, 1 to 500 | 60 | Reward scale in the augmented likelihood |
-| `batchSize` | int, 1 to 256 | 64 | Sequences sampled per step (duplicates are removed before scoring) |
+| `batchSize` | int, 1 to 256 | 64 | Sequences sampled per step (duplicates are removed before scoring). `lossType=cpl` needs at least 2 (it compares pairs) |
 | `maxLen` | int, 10 to 200 | 140 | Maximum peptide length in HELM tokens |
 | `lossType` | choice | `reinvent_cpl` | `reinvent`, `cpl` or `reinvent_cpl` |
 | `alpha` | float, 0 to 10 | 1.0 | Weight of the CPL term |
@@ -71,6 +71,7 @@ Only what the platform forces or tracking needs:
 - **The registered model is the best checkpoint by trailing training reward, not the last step.** The built-in registers the final agent
   (`Agent_final_*`); here every save is a candidate and the best `train/avg_score` wins. The candidates are the same files the built-in
   writes. Because the reward is noisy and the agent can drift, this can pick an earlier step than the built-in would.
+- **A single unique sequence no longer aborts the run.** The built-in tool crashed whenever one step had one unique sequence (`batchSize` 1, which its form allows, or every sample identical): `likelihood()` squeezed `(1, vocab)` to `(vocab,)` and the CPL loss could not split one regret into a pair. The squeeze is removed (identical for two or more sequences) and a CPL term with fewer than two sequences is zero, so `reinvent_cpl` trains on its REINVENT term for that step; `lossType=cpl` with `batchSize` 1 is refused up front. No run that completed on the built-in tool changes.
 - **Reporting** (the point of this repo): the built-in registers no metric.
 - The 500 to 3000 `step_<n>_aa_seqs.csv` tables and the TensorBoard events are kept in `training_output/` as before; the intermediate
   `Agent_*` weights are deleted at the end.

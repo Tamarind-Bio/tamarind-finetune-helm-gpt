@@ -115,6 +115,15 @@ class JobConfig:
         )
 
 
+def check_settings(cfg: JobConfig) -> None:
+    """Refuse a setting that cannot train, before any GPU time is spent. Valid settings are untouched."""
+    if cfg.loss_type == "cpl" and cfg.batch_size < 2:
+        raise ValueError(
+            "lossType=cpl compares pairs of sequences, so batchSize must be at least 2: with one sequence per step there is no "
+            "pair and every update would be empty. Use batchSize >= 2, or lossType reinvent / reinvent_cpl."
+        )
+
+
 def reward_arguments(cfg: JobConfig) -> dict:
     """The reward flags run-helm-gpt-finetune.sh:30-79 assembles for train_agent.py, as keyword arguments of train_agent()."""
     out = {"task": cfg.reward_task, "score_fns_arg": None, "score_weights_arg": None, "target_min": None, "target_max": None,
@@ -143,6 +152,7 @@ def run_job(cfg: JobConfig) -> Path:
     import helm_env
     import helm_tracking
 
+    check_settings(cfg)
     work = cfg.work_dir or (tm.run_dir() / "training_output")
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)

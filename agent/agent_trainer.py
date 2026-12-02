@@ -1,5 +1,6 @@
 # Vendored from tamarind-tools-helm-gpt @ b6bf37ad3a (MIT; charlesxu90/helm-gpt a145be297a plus Tamarind additions): agent/agent_trainer.py
-# TAMARIND PATCH: four marked sites call helm_tracking.HOOKS (report only); third_party/agent_trainer.py.tamarind-patch.diff is the full diff.
+# TAMARIND PATCH: three reporting hooks (helm_tracking.HOOKS, no effect on training) and two guards for a single unique sequence
+# (marked 'review'); third_party/agent_trainer.py.tamarind-patch.diff is the full diff against the source.
 import os
 from loguru import logger
 import numpy as np
@@ -146,7 +147,9 @@ class AgentTrainer:
         with torch.no_grad():
             for step in range(1, seq_length):
                 logits, _ = model(x[:, :step])
-                log_prob = F.log_softmax(logits[:, -1, :], dim=-1).squeeze()
+                # TAMARIND PATCH (review): upstream ended this line in .squeeze(), which turns (1, vocab) into (vocab,) for a single sequence
+                # and makes nll_loss's scatter_ abort. logits[:, -1, :] is already (batch, vocab): identical for batch >= 2.
+                log_prob = F.log_softmax(logits[:, -1, :], dim=-1)
                 log_probs += self.nll_loss(log_prob, x[:, step])
         return log_probs
 
@@ -181,6 +184,10 @@ class AgentTrainer:
                 loss: loss for CPL
         """
         regrets = prior_likelihoods - agent_likelihoods
+        if regrets.shape[0] < 2:
+            # TAMARIND PATCH (review): CPL compares pairs, and with one unique sequence torch.chunk returns one chunk, so upstream's
+            # unpacking raised. No pair, no CPL signal: a zero that stays on the graph (so backward() still runs), and a zero "accuracy".
+            return regrets.sum() * 0.0, torch.zeros((), device=regrets.device)
         reg1, reg2 = torch.chunk(regrets, 2, dim=0)
         score1, score2 = torch.chunk(torch.from_numpy(scores).to(agent_likelihoods.device), 2, dim=0)
         # handle non-even cases

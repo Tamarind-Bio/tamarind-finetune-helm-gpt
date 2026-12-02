@@ -193,3 +193,13 @@ def test_the_baked_regressors_score_real_peptides(helm_home, scorer):
     assert len(raw) == 3 and all(0 <= t <= 1 for t in transformed)
     assert all(abs(r - INVALID_RAW[scorer]) > 1e-6 for r in raw[:2]), raw  # real peptides get a real score
     assert raw[2] == INVALID_RAW[scorer]  # the one that is not a molecule gets the sentinel
+
+
+@pytest.mark.parametrize("loss_type", ["reinvent", "reinvent_cpl"])
+def test_a_batch_of_one_trains_with_every_loss_that_allows_it(run_dir, loss_type):
+    """Review findings (P1 x2): batchSize 1 (allowed by the form: lower bound 1) aborted in likelihood() and, with a CPL term, in _cpl_loss().
+    One sequence per step: no pair for CPL (reinvent_cpl then trains on its REINVENT term alone)."""
+    train_module.run_job(train_module.JobConfig(reward_task="qed", device="cpu", loss_type=loss_type, n_steps=2, batch_size=1, max_len=24))
+    metrics = [m for m in _jsonl(run_dir / "metrics.jsonl") if "step" in m]
+    assert [m["step"] for m in metrics] == [1, 2] and all(m["train/unique"] == 1 for m in metrics)
+    assert all("train/loss" in m for m in metrics)
