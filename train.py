@@ -172,6 +172,7 @@ def run_job(cfg: JobConfig) -> Path:
         # generate.py (the built-in helm-gpt tool) hard-codes seed 42 and temperature 1.0 (model/sampler.py:37); the predictor keeps them
         "sampling": {"seed": 42, "temperature": 1.0},
     }
+    tm.base_model(BASE_MODEL_NAME)  # the permeability-tuned prior every run starts from (helm_env.PRIOR_PT)
     tracker = helm_tracking.Tracker(sidecar=sidecar)
     with helm_env.in_helm_home() as home:
         # Imported inside the working-directory context: utils/helm_utils.py reads data/prior/monomer_library.csv at import.
