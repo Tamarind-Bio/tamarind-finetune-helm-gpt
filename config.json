@@ -22,21 +22,25 @@
         "custom"
       ],
       "displayName": "Reward Objective",
-      "descr": "What the reinforcement-learning loop biases generation toward: permeability (CycPeptMPDB regressor), kras_kd (KRAS Kd regressor), qed, sa_score, logp / mw / tpsa (reward peaks inside the target range), multi_objective (weighted mix) or custom (your own score)."
+      "descr": "What the reinforcement-learning loop biases generation toward: permeability (CycPeptMPDB regressor), kras_kd (KRAS Kd regressor), qed, sa_score, logp / mw / tpsa (reward peaks inside the target range), multi_objective (weighted mix) or custom (your own score).",
+      "style": "tabs",
+      "optionsDescr": {"permeability": {"descr": "Cell permeability — CycPeptMPDB regressor (higher = more permeable)"}, "kras_kd": {"descr": "KRAS binding affinity — Kd regressor (higher = tighter binder)"}, "qed": {"descr": "Drug-likeness (rdkit QED, 0-1 scale, higher is better)"}, "logp": {"descr": "Lipophilicity — reward peaks inside your target range"}, "mw": {"descr": "Molecular weight — reward peaks inside your target range"}, "tpsa": {"descr": "Topological polar surface area — reward peaks inside your target range"}, "sa_score": {"descr": "Synthetic accessibility (Ertl 2009, higher = easier to make)"}, "multi_objective": {"descr": "Combine multiple objectives with per-component weights (REINVENT aggregator)"}, "custom": {"descr": "Bring your own reward — upload a Python scoring stub. Advanced."}}
     },
     {
       "name": "targetMin",
       "type": "number",
       "required": false,
       "displayName": "Target minimum",
-      "descr": "logp, mw and tpsa only: lower bound of the desirable range. Left empty it is 2 (logp), 500 (mw) or 70 (tpsa)."
+      "descr": "logp, mw and tpsa only: lower bound of the desirable range. Left empty it is 2 (logp), 500 (mw) or 70 (tpsa).",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": ["logp", "mw", "tpsa"], "checkType": "includes"}]
     },
     {
       "name": "targetMax",
       "type": "number",
       "required": false,
       "displayName": "Target maximum",
-      "descr": "logp, mw and tpsa only: upper bound of the desirable range. Left empty it is 5 (logp), 1200 (mw) or 140 (tpsa)."
+      "descr": "logp, mw and tpsa only: upper bound of the desirable range. Left empty it is 5 (logp), 1200 (mw) or 140 (tpsa).",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": ["logp", "mw", "tpsa"], "checkType": "includes"}]
     },
     {
       "name": "wPermeability",
@@ -46,7 +50,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: Permeability",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wKrasKd",
@@ -56,7 +61,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: KRAS Kd",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wQed",
@@ -66,7 +72,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: QED (drug-likeness)",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wLogp",
@@ -76,7 +83,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: LogP (in target range 2-5)",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wMw",
@@ -86,7 +94,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: MW (in target range 500-1200)",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wTpsa",
@@ -96,7 +105,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: TPSA (in target range 70-140)",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "wSaScore",
@@ -106,7 +116,8 @@
       "upperBound": 1,
       "required": false,
       "displayName": "Weight: SA Score",
-      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components."
+      "descr": "multi_objective only. 0 disables. Weights are normalized to sum 1 across active components.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "multi_objective", "checkType": "equals"}]
     },
     {
       "name": "customRewardScript",
@@ -116,7 +127,8 @@
       ],
       "required": false,
       "displayName": "Custom reward script (.py)",
-      "descr": "custom only: a Python module exposing score(helm_strings: list[str]) -> list[float]. It runs inside the training job, with the job's AWS credentials removed from its environment."
+      "descr": "custom only: a Python module exposing score(helm_strings: list[str]) -> list[float]. It runs inside the training job, with the job's AWS credentials removed from its environment.",
+      "conditionals": [{"otherSettingName": "rewardTask", "otherSettingValue": "custom", "checkType": "equals"}]
     }
   ]
 }
