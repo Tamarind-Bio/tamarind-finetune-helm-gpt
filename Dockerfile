@@ -17,7 +17,7 @@ RUN pip3 install "numpy==1.26.4" "pandas==2.0.3" "scikit-learn==1.2.2" "rdkit==2
     tqdm tensorboard==2.17.1 loguru easydict pyyaml biopython==1.83
 
 # The SDK from a pinned commit of the public repo: PyPI 0.7.1 lacks tm.log_dataset and @tm.splitter.
-RUN pip3 install https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz
+RUN pip3 install https://github.com/Tamarind-Bio/tamarind-cli/archive/554fe2fa18afdbae9002a812851482837d033a8c.tar.gz
 
 # The permeability-tuned prior, the two reward regressors and the monomer library, from the public upstream at a pinned commit with
 # sha256 checks, baked OUTSIDE /app (uploaded source replaces /app; the run has no network). The upstream code opens them by
