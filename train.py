@@ -47,6 +47,7 @@ AWS_CREDENTIAL_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSIO
         "lossType": tm.Choice(
             "reinvent_cpl", ["reinvent", "cpl", "reinvent_cpl"],
             description="REINVENT (classic REINFORCE), CPL (contrastive preference learning), or the paper's default combined loss.",
+            style="tabs",
         ),
         "alpha": tm.Float(1.0, 0, 10, description="Weight of the CPL term when Loss Type includes CPL. Ignored for pure REINVENT."),
         "lr": tm.Float(0.0001, 0.000001, 0.01, description="Adam optimizer learning rate. Lower for stability, higher for speed."),
